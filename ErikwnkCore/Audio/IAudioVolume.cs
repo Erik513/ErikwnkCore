@@ -13,7 +13,7 @@ namespace ErikwnkCore
     /// the sound that is heard is 0. A player that has no mute of its own can implement <see cref="IsMuted"/> by remembering a flag and
     /// playing at 0 while it is set. <see cref="VolumeChanged"/> is for what the player does by itself (a key, another place of the
     /// program); raise it only when <see cref="Volume"/> or <see cref="IsMuted"/> really changed, so that a control that sets the
-    /// same value again starts no loop.
+    /// same value again starts no loop. <see cref="AudioVolumeState"/> is a ready-made implementation that does all of this.
     /// </remarks>
     public interface IAudioVolume
     {

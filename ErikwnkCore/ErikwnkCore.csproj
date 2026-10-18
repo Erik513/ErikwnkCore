@@ -8,7 +8,7 @@
     <RootNamespace>ErikwnkCore</RootNamespace>
     <AssemblyName>ErikwnkCore</AssemblyName>
     <Authors>Erik Wink</Authors>
-    <Description>Non-UI logic shared across Erik Wink's apps - GitHub self-update checking, single-instance detection, sleep prevention.</Description>
+    <Description>Non-UI logic shared across Erik Wink's apps - GitHub self-update checking, single-instance detection, sleep prevention, the volume and mute of an audio player (IAudioVolume).</Description>
   </PropertyGroup>
 
   <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
