@@ -83,6 +83,45 @@ public sealed class AudioVolumeStateTests
     }
 
     [Fact]
+    public void ToGain_RaisesTheVolumeToThePower_AndKeepsTheEnds()
+    {
+        Assert.Equal(0.25, AudioVolumeState.ToGain(0.5), 10);
+        Assert.Equal(0.125, AudioVolumeState.ToGain(0.5, 3), 10);
+        Assert.Equal(0.5, AudioVolumeState.ToGain(0.5, 1), 10);
+        Assert.Equal(0.0, AudioVolumeState.ToGain(0.0));
+        Assert.Equal(1.0, AudioVolumeState.ToGain(1.0));
+    }
+
+    [Fact]
+    public void ToGain_LimitsTheVolume_AndIgnoresANumberThatIsNone()
+    {
+        Assert.Equal(1.0, AudioVolumeState.ToGain(7));
+        Assert.Equal(0.0, AudioVolumeState.ToGain(-3));
+        Assert.Equal(0.0, AudioVolumeState.ToGain(double.NaN));
+    }
+
+    [Theory]
+    [InlineData(0.0)]
+    [InlineData(-1.0)]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    public void ToGain_RefusesAPowerThatIsNotMoreThanZero(double power)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => AudioVolumeState.ToGain(0.5, power));
+    }
+
+    [Fact]
+    public void Gain_UsesTheEffectiveVolume_SoItIsZeroWhileMuted()
+    {
+        AudioVolumeState state = new AudioVolumeState(0.5);
+        Assert.Equal(0.25, state.Gain(), 10);
+        Assert.Equal(0.125, state.Gain(3), 10);
+
+        state.IsMuted = true;
+        Assert.Equal(0.0, state.Gain());
+    }
+
+    [Fact]
     public void ADerivedPlayer_GetsTheEffectiveVolume_ZeroWhileMuted()
     {
         OutputProbe player = new OutputProbe();

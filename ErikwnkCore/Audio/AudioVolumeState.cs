@@ -78,6 +78,33 @@ namespace ErikwnkCore
             get { return _isMuted ? 0.0 : _volume; }
         }
 
+        /// <summary>
+        /// What the audio output is to get when the loudness is to be heard as even steps (see <see cref="ToGain"/>): the
+        /// <see cref="EffectiveVolume"/> raised to <paramref name="power"/>.
+        /// </summary>
+        public double Gain(double power = 2.0)
+        {
+            return ToGain(EffectiveVolume, power);
+        }
+
+        /// <summary>
+        /// A volume from 0 to 1 as the gain for an audio output: the volume raised to <paramref name="power"/> (2 by default). People do not
+        /// hear loudness linearly - with a plain linear gain a slider at 50 % already sounds almost as loud as at 100 % - so players give the
+        /// output a curve of the slider, usually a square or a cube. 0 stays 0 and 1 stays 1.
+        /// </summary>
+        /// <param name="volume">The volume, from 0 to 1 (a value outside is limited).</param>
+        /// <param name="power">The exponent of the curve, more than 0: 1 is linear, 2 a square, 3 a cube.</param>
+        public static double ToGain(double volume, double power = 2.0)
+        {
+            if (power <= 0 || double.IsNaN(power) || double.IsInfinity(power))
+                throw new ArgumentOutOfRangeException(nameof(power), power, "The power must be more than 0.");
+
+            if (double.IsNaN(volume))
+                return 0.0;
+
+            return Math.Pow(Limit(volume), power);
+        }
+
         /// <inheritdoc/>
         public event EventHandler? VolumeChanged;
 
