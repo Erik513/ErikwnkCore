@@ -60,7 +60,15 @@ public sealed class SelfUpdater
         return true;
     }
 
-    private async Task<bool> TryDownloadAsync(
+    // Every program starts with these two bytes ("MZ"): a page of HTML that a server answers instead of the file does not.
+    internal static bool StartsWithExecutableHeader(Stream stream)
+    {
+        byte[] header = new byte[2];
+
+        return stream.Read(header, 0, 2) == 2 && header[0] == (byte)'M' && header[1] == (byte)'Z';
+    }
+
+    internal async Task<bool> TryDownloadAsync(
         string downloadUrl,
         string destinationPath,
         IProgress<int>? downloadProgress,
@@ -85,7 +93,7 @@ public sealed class SelfUpdater
             using FileStream fileStream = new(
                 destinationPath,
                 FileMode.Create,
-                FileAccess.Write,
+                FileAccess.ReadWrite,
                 FileShare.None);
 
             byte[] buffer = new byte[81920];
@@ -107,12 +115,49 @@ public sealed class SelfUpdater
                 }
             }
 
-            return new FileInfo(destinationPath).Length > 0;
+            // What came is what was announced (a cut-off download is no program), and it is a program.
+            if (totalBytes is > 0 && totalRead != totalBytes.Value)
+            {
+                return false;
+            }
+
+            await fileStream.FlushAsync(cancellationToken).ConfigureAwait(false);
+            fileStream.Seek(0, SeekOrigin.Begin);
+
+            return StartsWithExecutableHeader(fileStream);
         }
         catch
         {
             return false;
         }
+    }
+
+    // A text as a PowerShell string in single quotes: a quote in it (an apostrophe in a folder name) is written twice, else it ends the string.
+    internal static string QuoteForPowerShell(string text)
+    {
+        return "'" + text.Replace("'", "''") + "'";
+    }
+
+    internal static string BuildSwapScript(string newExePath, string targetExePath, int processId)
+    {
+        string newExe = QuoteForPowerShell(newExePath);
+        string targetExe = QuoteForPowerShell(targetExePath);
+
+        return $$"""
+            $ErrorActionPreference = 'SilentlyContinue'
+            try { Wait-Process -Id {{processId}} -Timeout 30 } catch {}
+            Start-Sleep -Milliseconds 500
+            for ($i = 0; $i -lt 20; $i++) {
+                try {
+                    Move-Item -LiteralPath {{newExe}} -Destination {{targetExe}} -Force
+                    break
+                } catch {
+                    Start-Sleep -Milliseconds 500
+                }
+            }
+            Start-Process -FilePath {{targetExe}}
+            Remove-Item -LiteralPath $MyInvocation.MyCommand.Path -Force
+            """;
     }
 
     /// <summary>
@@ -127,23 +172,7 @@ public sealed class SelfUpdater
     {
         string scriptPath = Path.Combine(updateDir, "apply-update.ps1");
 
-        string script = $$"""
-            $ErrorActionPreference = 'SilentlyContinue'
-            try { Wait-Process -Id {{processId}} -Timeout 30 } catch {}
-            Start-Sleep -Milliseconds 500
-            for ($i = 0; $i -lt 20; $i++) {
-                try {
-                    Move-Item -Path '{{newExePath}}' -Destination '{{targetExePath}}' -Force
-                    break
-                } catch {
-                    Start-Sleep -Milliseconds 500
-                }
-            }
-            Start-Process -FilePath '{{targetExePath}}'
-            Remove-Item -Path $MyInvocation.MyCommand.Path -Force
-            """;
-
-        File.WriteAllText(scriptPath, script);
+        File.WriteAllText(scriptPath, BuildSwapScript(newExePath, targetExePath, processId));
 
         ProcessStartInfo startInfo = new()
         {

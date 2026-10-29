@@ -11,6 +11,10 @@
     <Description>Non-UI logic shared across Erik Wink's apps - GitHub self-update checking, single-instance detection, sleep prevention, the volume and mute of an audio player (IAudioVolume).</Description>
   </PropertyGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="ErikwnkCore.Tests" />
+  </ItemGroup>
+
   <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
     <PackageReference Include="System.Text.Json" Version="8.0.5" />
     <Reference Include="System.Net.Http" />
