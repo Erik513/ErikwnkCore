@@ -6,9 +6,8 @@ namespace ErikwnkCore.Updater;
 
 /// <summary>
 /// Checks a GitHub repo's "latest release" endpoint for a newer tagged version.
-/// Failures (offline, rate limited, malformed response, no release published yet)
-/// are swallowed and reported as "no update found" since this check is meant to be
-/// a best-effort convenience, never a hard requirement.
+/// Failures (offline, rate limited, malformed response) are swallowed: <see cref="CheckForUpdateAsync"/> reports them as "no update found"
+/// since this check is meant to be a best-effort convenience, never a hard requirement; <see cref="CheckAsync"/> tells them apart.
 /// </summary>
 public sealed class GitHubUpdateChecker
 {
@@ -41,7 +40,20 @@ public sealed class GitHubUpdateChecker
         AssemblyResolution.EnsureRegistered();
     }
 
+    /// <summary>The newer release, or null when there is none - and also when the check did not work; <see cref="CheckAsync"/> tells the two apart.</summary>
     public async Task<UpdateCheckResult?> CheckForUpdateAsync(
+        Version currentVersion,
+        CancellationToken cancellationToken)
+    {
+        return (await CheckAsync(currentVersion, cancellationToken).ConfigureAwait(false)).Result;
+    }
+
+    /// <summary>
+    /// Checks for a newer release and says how it went: <see cref="UpdateCheckStatus.Available"/> with the release,
+    /// <see cref="UpdateCheckStatus.UpToDate"/> (also when no release is published yet) or <see cref="UpdateCheckStatus.Failed"/>.
+    /// Never throws.
+    /// </summary>
+    public async Task<UpdateCheck> CheckAsync(
         Version currentVersion,
         CancellationToken cancellationToken)
     {
@@ -57,9 +69,15 @@ public sealed class GitHubUpdateChecker
                 .SendAsync(request, cancellationToken)
                 .ConfigureAwait(false);
 
+            // GitHub answers 404 for a repo that has no release yet.
+            if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+            {
+                return new UpdateCheck(UpdateCheckStatus.UpToDate);
+            }
+
             if (!response.IsSuccessStatusCode)
             {
-                return null;
+                return new UpdateCheck(UpdateCheckStatus.Failed);
             }
 
             using Stream stream = await response.Content
@@ -70,26 +88,40 @@ public sealed class GitHubUpdateChecker
                 .ConfigureAwait(false);
 
             JsonElement root = json.RootElement;
-            string? tagName = root.TryGetProperty("tag_name", out JsonElement tagElement)
-                ? tagElement.GetString()
-                : null;
-            string? releaseUrl = root.TryGetProperty("html_url", out JsonElement urlElement)
-                ? urlElement.GetString()
-                : null;
+            string? tagName = GetString(root, "tag_name");
+            string? releaseUrl = GetString(root, "html_url");
             string? downloadUrl = GetExeAssetDownloadUrl(root);
+            string? releaseNotes = GetString(root, "body");
 
-            return UpdateVersionParser.TryParseNewerRelease(
+            UpdateCheckResult? result = UpdateVersionParser.TryParseNewerRelease(
                 tagName,
                 releaseUrl,
                 downloadUrl,
-                currentVersion);
+                currentVersion,
+                releaseNotes);
+
+            if (result != null)
+            {
+                return new UpdateCheck(UpdateCheckStatus.Available, result);
+            }
+
+            // No result: an answer without a tag or a page is malformed (the check failed); a tag that is not newer (or not a version at all) is "up to date".
+            return string.IsNullOrWhiteSpace(tagName) || string.IsNullOrWhiteSpace(releaseUrl)
+                ? new UpdateCheck(UpdateCheckStatus.Failed)
+                : new UpdateCheck(UpdateCheckStatus.UpToDate);
         }
         catch
         {
-            return null;
+            return new UpdateCheck(UpdateCheckStatus.Failed);
         }
     }
 
+    private static string? GetString(JsonElement root, string name)
+    {
+        return root.TryGetProperty(name, out JsonElement element) && element.ValueKind == JsonValueKind.String
+            ? element.GetString()
+            : null;
+    }
     /// <summary>
     /// Finds the .exe attached to the release, if any, so it can be downloaded and
     /// swapped in automatically. Returns null (the caller then just links to the

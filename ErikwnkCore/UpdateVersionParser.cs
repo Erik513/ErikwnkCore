@@ -10,7 +10,8 @@ public static class UpdateVersionParser
         string? tagName,
         string? releaseUrl,
         string? downloadUrl,
-        Version currentVersion)
+        Version currentVersion,
+        string? releaseNotes = null)
     {
         if (string.IsNullOrWhiteSpace(tagName) || string.IsNullOrWhiteSpace(releaseUrl))
         {
@@ -28,7 +29,7 @@ public static class UpdateVersionParser
         Version normalizedLatest = Normalize(latestVersion);
 
         return normalizedLatest > normalizedCurrent
-            ? new UpdateCheckResult(normalizedLatest, releaseUrl!, downloadUrl)
+            ? new UpdateCheckResult(normalizedLatest, releaseUrl!, downloadUrl, releaseNotes)
             : null;
     }
 
