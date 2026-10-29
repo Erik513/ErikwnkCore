@@ -1,0 +1,5 @@
+# Text files are LF in the repository and in the working tree (the sources of this repository are LF without BOM).
+* text=auto eol=lf
+
+# Visual Studio solution files are CRLF.
+*.sln text eol=crlf
