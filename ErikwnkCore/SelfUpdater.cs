@@ -149,7 +149,7 @@ public sealed class SelfUpdater
             Start-Sleep -Milliseconds 500
             for ($i = 0; $i -lt 20; $i++) {
                 try {
-                    Move-Item -LiteralPath {{newExe}} -Destination {{targetExe}} -Force
+                    Move-Item -LiteralPath {{newExe}} -Destination {{targetExe}} -Force -ErrorAction Stop
                     break
                 } catch {
                     Start-Sleep -Milliseconds 500

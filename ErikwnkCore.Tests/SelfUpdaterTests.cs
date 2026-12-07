@@ -54,6 +54,38 @@ public sealed class SelfUpdaterTests : IDisposable
         return new HttpResponseMessage(HttpStatusCode.OK) { Content = body };
     }
 
+    [Fact]
+    public async Task TheSwapScript_TriesAgain_WhileTheExeIsStillLocked()
+    {
+        string newFile = NewFile();
+        string target = NewFile();
+        File.WriteAllText(newFile, "new");
+        File.WriteAllText(target, "old");
+
+        // (The last step of the script starts the program: here there is none to start, and nothing must open on the screen.)
+        string script = SelfUpdater.BuildSwapScript(newFile, target, int.MaxValue).Replace("Start-Process -FilePath", "$null =");
+        string scriptPath = NewFile() + ".ps1";
+        files.Add(scriptPath);
+        File.WriteAllText(scriptPath, script);
+
+        FileStream held = new(target, FileMode.Open, FileAccess.Read, FileShare.None);
+
+        using System.Diagnostics.Process process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+        {
+            FileName = "powershell.exe",
+            Arguments = $"-NoProfile -ExecutionPolicy Bypass -File \"{scriptPath}\"",
+            UseShellExecute = false,
+            CreateNoWindow = true
+        })!;
+
+        await Task.Delay(4000);
+        held.Dispose();
+
+        Assert.True(process.WaitForExit(30000));
+        Assert.Equal("new", File.ReadAllText(target));
+        Assert.False(File.Exists(newFile));
+    }
+
     [Theory]
     [InlineData("C:\\Users\\Erik\\app.exe", "'C:\\Users\\Erik\\app.exe'")]
     [InlineData("C:\\Users\\O'Brien\\app.exe", "'C:\\Users\\O''Brien\\app.exe'")]
