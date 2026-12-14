@@ -19,6 +19,43 @@ public sealed class SelfUpdater
     }
 
     /// <summary>
+    /// Whether the folder of the running exe can be written to: if not (an exe in "Program Files"), the swap helper could not replace it and the old
+    /// program would start again without a word. <see cref="DownloadAndPrepareUpdateAsync"/> does not even download then.
+    /// </summary>
+    public static bool CanReplaceCurrentExe()
+    {
+        using Process currentProcess = Process.GetCurrentProcess();
+        string? exePath = currentProcess.MainModule?.FileName;
+
+        return !string.IsNullOrWhiteSpace(exePath) && CanWriteTo(Path.GetDirectoryName(exePath));
+    }
+
+    internal static bool CanWriteTo(string? directory)
+    {
+        if (string.IsNullOrEmpty(directory) || !Directory.Exists(directory))
+        {
+            return false;
+        }
+
+        string probe = Path.Combine(directory, ".write-test-" + Guid.NewGuid().ToString("N"));
+
+        try
+        {
+            using (File.Create(probe))
+            {
+            }
+
+            File.Delete(probe);
+
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
     /// Downloads the new exe and hands off to the swap helper. Returns true once the
     /// caller should exit so the helper can complete the swap; false if the download
     /// failed, in which case nothing was changed.
@@ -31,7 +68,7 @@ public sealed class SelfUpdater
         using Process currentProcess = Process.GetCurrentProcess();
         string? currentExePath = currentProcess.MainModule?.FileName;
 
-        if (string.IsNullOrWhiteSpace(currentExePath))
+        if (string.IsNullOrWhiteSpace(currentExePath) || !CanWriteTo(Path.GetDirectoryName(currentExePath)))
         {
             return false;
         }

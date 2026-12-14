@@ -177,4 +177,30 @@ public sealed class SelfUpdaterTests : IDisposable
 
         Assert.False(await updater.TryDownloadAsync("https://example.invalid/app.exe", NewFile(), null, cancelled.Token));
     }
+
+    [Fact]
+    public void AFolderThatCanBeWrittenTo_IsOneForTheSwap_AndLeavesNothingBehind()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "swap-test-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+
+        try
+        {
+            Assert.True(SelfUpdater.CanWriteTo(folder));
+            Assert.Empty(Directory.GetFileSystemEntries(folder));
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+        }
+    }
+
+    [Fact]
+    public void AFolderThatIsNotThere_OrNone_IsNotOneForTheSwap()
+    {
+        Assert.False(SelfUpdater.CanWriteTo(Path.Combine(Path.GetTempPath(), "no-such-" + Guid.NewGuid().ToString("N"))));
+        Assert.False(SelfUpdater.CanWriteTo(null));
+        Assert.False(SelfUpdater.CanWriteTo(""));
+    }
 }
+
