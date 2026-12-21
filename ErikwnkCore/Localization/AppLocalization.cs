@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Text.RegularExpressions;
 
 namespace ErikwnkCore
 {
@@ -69,6 +71,66 @@ namespace ErikwnkCore
 
             foreach (KeyValuePair<string, string> pair in translations)
                 table[pair.Key] = pair.Value;
+        }
+
+        // The numbers of the placeholders of a text ({0}, {1:N2}), each once, in order: "0,1".
+        private static readonly Regex PlaceholderPattern = new Regex(@"\{(\d+)[^}]*\}", RegexOptions.Compiled);
+
+        /// <summary>
+        /// What is wrong with the registered translations, one text per problem (empty when all is well): a key that has no text in one of the
+        /// registered languages, an empty text, and texts of one key with different placeholders ({0}, {1}). A program calls it once in a test and
+        /// asserts that the list is empty.
+        /// </summary>
+        /// <param name="expectedKeys">
+        /// The keys the program has (the constants of its key class, for example): each one must have a text in every language, and a text
+        /// whose key is not among them is reported too. None checks the languages against each other only.
+        /// </param>
+        public static IReadOnlyList<string> FindProblems(IEnumerable<string>? expectedKeys = null)
+        {
+            var problems = new List<string>();
+            AppLanguage[] languages = Tables.Keys.OrderBy(language => language).ToArray();
+            var allKeys = new HashSet<string>(Tables.Values.SelectMany(table => table.Keys), StringComparer.Ordinal);
+            HashSet<string>? expected = expectedKeys == null ? null : new HashSet<string>(expectedKeys, StringComparer.Ordinal);
+
+            if (expected != null)
+                allKeys.UnionWith(expected);
+
+            foreach (string key in allKeys.OrderBy(key => key, StringComparer.Ordinal))
+            {
+                if (expected != null && !expected.Contains(key))
+                    problems.Add("Text without a key of the program: " + key);
+
+                var placeholders = new Dictionary<AppLanguage, string>();
+
+                foreach (AppLanguage language in languages)
+                {
+                    if (!Tables[language].TryGetValue(key, out string? text))
+                    {
+                        problems.Add("No " + language + " text: " + key);
+                        continue;
+                    }
+
+                    if (string.IsNullOrWhiteSpace(text))
+                    {
+                        problems.Add("Empty " + language + " text: " + key);
+                        continue;
+                    }
+
+                    placeholders[language] = string.Join(",", PlaceholderPattern.Matches(text)
+                        .Cast<Match>().Select(match => int.Parse(match.Groups[1].Value)).Distinct().OrderBy(number => number));
+                }
+
+                if (placeholders.Values.Distinct().Count() > 1)
+                    problems.Add("The placeholders differ (" + string.Join("; ", placeholders.Select(pair => pair.Key + ": {" + pair.Value + "}")) + "): " + key);
+            }
+
+            return problems;
+        }
+
+        // For the tests: no translations at all.
+        internal static void Clear()
+        {
+            Tables.Clear();
         }
 
         /// <summary>
