@@ -1,5 +1,4 @@
 ﻿using System.Globalization;
-using System.Reflection;
 using System.Text;
 
 namespace ErikwnkCore
@@ -18,11 +17,7 @@ namespace ErikwnkCore
         public static string? Folder { get; set; }
 
         /// <summary>The full path of the log file.</summary>
-        public static string FilePath => Path.Combine(
-            Folder ?? Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                Assembly.GetEntryAssembly()?.GetName().Name ?? "Program"),
-            "errors.log");
+        public static string FilePath => Path.Combine(Folder ?? AppData.Folder(create: false), "errors.log");
 
         /// <summary>Appends an entry: the time, where it happened and the exception with its stack.</summary>
         /// <param name="context">What the program was doing, for example "Loading the settings".</param>
