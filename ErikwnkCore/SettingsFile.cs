@@ -30,7 +30,10 @@ namespace ErikwnkCore
         private readonly object _gate = new object();
         private readonly List<string> _order = new List<string>();
         private readonly Dictionary<string, List<string>> _values = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        private readonly HashSet<string> _lists = new HashSet<string>(StringComparer.Ordinal);
+        private readonly HashSet<string> _removed = new HashSet<string>(StringComparer.Ordinal);
         private bool _dirty;
+        private bool _unread;
 
         /// <summary>A settings file at this path; read at once.</summary>
         public SettingsFile(string path)
@@ -123,6 +126,7 @@ namespace ErikwnkCore
             {
                 changed = _values.Remove(key);
                 _order.Remove(key);
+                _removed.Add(key);
                 _dirty |= changed;
             }
 
@@ -130,10 +134,12 @@ namespace ErikwnkCore
                 AfterChange(key);
         }
 
-        private readonly HashSet<string> _lists = new HashSet<string>(StringComparer.Ordinal);
-
         private void Replace(string key, List<string> values, bool isList = false)
         {
+            // Such a key would be another one, a comment or a broken line when the file is read again.
+            if (string.IsNullOrEmpty(key) || key[0] == '#' || key.IndexOfAny(new[] { '=', '\r', '\n' }) >= 0 || key.EndsWith("[]", StringComparison.Ordinal))
+                throw new ArgumentException("A key is not empty, does not start with #, does not end in [] and holds no = or line break.", nameof(key));
+
             bool changed;
 
             lock (_gate)
@@ -145,6 +151,7 @@ namespace ErikwnkCore
                     _order.Add(key);
 
                 _values[key] = values;
+                _removed.Remove(key);
 
                 if (isList)
                     _lists.Add(key);
@@ -166,7 +173,11 @@ namespace ErikwnkCore
             Changed?.Invoke(this, new SettingChangedEventArgs(key));
         }
 
-        /// <summary>Reads the file again (what was changed and not saved is gone). A damaged file is copied to <c>.damaged</c> and gives no settings.</summary>
+        /// <summary>
+        /// Reads the file again (what was changed and not saved is gone). A damaged file is copied to <c>.damaged</c>; its readable lines count.
+        /// A file that cannot be read at the moment (locked by another program) is read again before the next <see cref="Save"/>, which never writes
+        /// over what it could not read.
+        /// </summary>
         public void Reload()
         {
             lock (_gate)
@@ -174,64 +185,127 @@ namespace ErikwnkCore
                 _values.Clear();
                 _order.Clear();
                 _lists.Clear();
+                _removed.Clear();
                 _dirty = false;
+                _unread = false;
 
                 if (!File.Exists(Path))
                     return;
 
-                string[] lines;
+                string[]? lines = TryReadLines();
 
+                if (lines == null)
+                {
+                    _unread = true;
+
+                    return;
+                }
+
+                Parse(lines, _values, _order, _lists);
+            }
+        }
+
+        // The lines of the file; null when it cannot be read. A lock of a moment (a virus scanner) gets two more tries.
+        private string[]? TryReadLines()
+        {
+            for (int attempt = 0; attempt < 3; attempt++)
+            {
                 try
                 {
-                    lines = File.ReadAllLines(Path, Encoding.UTF8);
+                    return File.ReadAllLines(Path, Encoding.UTF8);
                 }
                 catch (IOException)
                 {
-                    return;
+                    Thread.Sleep(30);
                 }
                 catch (UnauthorizedAccessException)
                 {
-                    return;
+                    return null;
                 }
-
-                int wrong = 0;
-
-                foreach (string line in lines)
-                {
-                    if (line.Length == 0 || line[0] == '#')
-                        continue;
-
-                    int equals = line.IndexOf('=');
-
-                    if (equals <= 0)
-                    {
-                        wrong++;
-                        continue;
-                    }
-
-                    string key = line.Substring(0, equals);
-                    bool isList = key.EndsWith("[]", StringComparison.Ordinal);
-
-                    if (isList)
-                        key = key.Substring(0, key.Length - 2);
-
-                    if (!_values.TryGetValue(key, out List<string>? list))
-                    {
-                        list = new List<string>();
-                        _values[key] = list;
-                        _order.Add(key);
-                    }
-
-                    if (isList)
-                        _lists.Add(key);
-
-                    list.Add(Unescape(line.Substring(equals + 1)));
-                }
-
-                // Lines that are no setting at all: the file is not one of ours (or broken); keep it for the user before the next save writes over it.
-                if (wrong > 0 && _values.Count == 0)
-                    AtomicFile.KeepDamaged(Path);
             }
+
+            return null;
+        }
+
+        private void Parse(string[] lines, Dictionary<string, List<string>> values, List<string> order, HashSet<string> lists)
+        {
+            int wrong = 0;
+
+            foreach (string line in lines)
+            {
+                if (line.Length == 0 || line[0] == '#')
+                    continue;
+
+                int equals = line.IndexOf('=');
+
+                // "key[]" alone is a list without entries.
+                bool emptyList = equals < 0 && line.Length > 2 && line.EndsWith("[]", StringComparison.Ordinal);
+
+                if (equals <= 0 && !emptyList)
+                {
+                    wrong++;
+                    continue;
+                }
+
+                string key = emptyList ? line : line.Substring(0, equals);
+                bool isList = key.EndsWith("[]", StringComparison.Ordinal);
+
+                if (isList)
+                    key = key.Substring(0, key.Length - 2);
+
+                if (!values.TryGetValue(key, out List<string>? list))
+                {
+                    list = new List<string>();
+                    values[key] = list;
+                    order.Add(key);
+                }
+
+                if (isList)
+                    lists.Add(key);
+
+                if (!emptyList)
+                    list.Add(Unescape(line.Substring(equals + 1)));
+            }
+
+            // Lines that are no setting: the next save would drop them; keep the file for the user.
+            if (wrong > 0)
+                AtomicFile.KeepDamaged(Path);
+        }
+
+        // The file could not be read when it was opened: read it now, so that what the program did not set stays.
+        private bool TakeOverUnread()
+        {
+            if (!_unread)
+                return true;
+
+            if (File.Exists(Path))
+            {
+                string[]? lines = TryReadLines();
+
+                if (lines == null)
+                    return false;
+
+                var values = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+                var order = new List<string>();
+                var lists = new HashSet<string>(StringComparer.Ordinal);
+                Parse(lines, values, order, lists);
+
+                foreach (string key in order)
+                {
+                    if (_values.ContainsKey(key) || _removed.Contains(key))
+                        continue;
+
+                    _values[key] = values[key];
+                    _order.Add(key);
+
+                    if (lists.Contains(key))
+                        _lists.Add(key);
+                }
+            }
+
+            _unread = false;
+
+            return true;
         }
 
         /// <summary>Writes the settings (when something changed) through <see cref="AtomicFile"/>. Does not throw: false when the file could not be written.</summary>
@@ -242,12 +316,18 @@ namespace ErikwnkCore
                 if (!_dirty && File.Exists(Path))
                     return true;
 
+                if (!TakeOverUnread())
+                    return false;
+
                 var lines = new List<string>();
 
                 foreach (string key in _order)
                 {
                     List<string> values = _values[key];
                     bool isList = _lists.Contains(key);
+
+                    if (isList && values.Count == 0)
+                        lines.Add(key + "[]");
 
                     foreach (string value in values)
                         lines.Add(key + (isList ? "[]=" : "=") + Escape(value));
@@ -319,6 +399,13 @@ namespace ErikwnkCore
 
                 return string.Join(";", array.Cast<object>().Select(Format<object>));
             }
+
+            // ("R": on .NET Framework a double would otherwise lose its last digits.)
+            if (value is double number)
+                return number.ToString("R", CultureInfo.InvariantCulture);
+
+            if (value is float single)
+                return single.ToString("R", CultureInfo.InvariantCulture);
 
             if (value is IFormattable formattable && !(value is Enum))
                 return formattable.ToString(null, CultureInfo.InvariantCulture);

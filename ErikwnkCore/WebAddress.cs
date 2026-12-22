@@ -28,6 +28,9 @@ namespace ErikwnkCore
             Match scheme = Scheme.Match(typed);
             bool hasScheme = scheme.Success && (typed.Length > scheme.Length && (typed[scheme.Length] == '/' || !typed.Substring(scheme.Length).Take(1).All(char.IsDigit)));
 
+            // (A mail address may start with a digit, which would else read as a port.)
+            hasScheme |= typed.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase);
+
             // "host:8080" is a host with a port, not a scheme.
             if (hasScheme && !typed.Contains("://") && !allowed.Contains(scheme.Groups[1].Value, StringComparer.OrdinalIgnoreCase)
                 && Regex.IsMatch(typed, @"^[^:/]+:\d+(/|$)"))
@@ -38,6 +41,10 @@ namespace ErikwnkCore
             string candidate = hasScheme ? typed : "https://" + typed;
 
             if (!Uri.TryCreate(candidate, UriKind.Absolute, out Uri? uri) || !allowed.Contains(uri.Scheme, StringComparer.OrdinalIgnoreCase))
+                return false;
+
+            // "john@example.com" without a scheme is a mail address, not a web page with a user name.
+            if (!hasScheme && uri.UserInfo.Length > 0)
                 return false;
 
             if (uri.Scheme == "mailto")

@@ -38,6 +38,22 @@ public class WebAddressTests
         Assert.Equal("", address);
     }
 
+    [Theory]
+    [InlineData("john@example.com")]
+    [InlineData("user:secret@example.com")]
+    public void SomethingWithAnAtSignAndNoScheme_IsNoWebAddress(string typed)
+    {
+        Assert.False(WebAddress.TryNormalize(typed, out _));
+    }
+
+    [Fact]
+    public void AMailAddressThatStartsWithADigit_StaysAMailAddress()
+    {
+        Assert.True(WebAddress.TryNormalize("mailto:1a@example.com", out string mail, "http", "https", "mailto"));
+        Assert.Equal("mailto:1a@example.com", mail);
+        Assert.False(WebAddress.TryNormalize("mailto:1a@example.com", out _));
+    }
+
     [Fact]
     public void OtherSchemes_AreTakenOnlyWhenAllowed()
     {
