@@ -147,6 +147,36 @@ public class SettingsFileTests : IDisposable
     }
 
     [Fact]
+    public void RowsOfNumbers_AreKept_AndAnUnreadableOneGivesTheDefault()
+    {
+        SettingsFile settings = new SettingsFile(PathOf("numbers.ini"));
+        settings.Set("size", new[] { 1280, 720, 1 });
+        settings.Set("parts", new[] { 0.25, 0.75 });
+        settings.Set("none", new int[0]);
+        settings.Set("bad", "1;x");
+        settings.Save();
+
+        SettingsFile read = new SettingsFile(PathOf("numbers.ini"));
+
+        Assert.Equal(new[] { 1280, 720, 1 }, read.Get("size", new int[0]));
+        Assert.Equal(new[] { 0.25, 0.75 }, read.Get("parts", new double[0]));
+        Assert.Empty(read.Get("none", new[] { 5 }));
+        Assert.Equal(new[] { 5 }, read.Get("bad", new[] { 5 }));
+        Assert.Throws<ArgumentException>(() => read.Set("texts", new[] { "a" }));
+    }
+
+    [Theory]
+    [InlineData("settings.txt", "settings.txt")]
+    [InlineData("view.settings", "view.settings")]
+    [InlineData("page.sizes", "page.sizes.ini")]
+    public void InAppData_TakesAWholeFileNameWithAKnownEnding(string name, string expected)
+    {
+        AppData.Root = _folder;
+
+        Assert.Equal(Path.Combine(_folder, AppData.ProgramName, expected), SettingsFile.InAppData(name).Path);
+    }
+
+    [Fact]
     public void InAppData_GivesTheSameObjectForTheSameFile_InTheFolderOfTheProgram()
     {
         AppData.Root = _folder;

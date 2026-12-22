@@ -39,10 +39,15 @@ namespace ErikwnkCore
             Reload();
         }
 
-        /// <summary>The settings of the program in <c>%AppData%\&lt;program&gt;\&lt;name&gt;.ini</c>; the same object each time for the same file.</summary>
+        /// <summary>
+        /// The settings of the program in <c>%AppData%\&lt;program&gt;\&lt;name&gt;.ini</c>; the same object each time for the same file. A name that ends
+        /// in <c>.ini</c>, <c>.txt</c>, <c>.cfg</c>, <c>.conf</c>, <c>.dat</c> or <c>.settings</c> is taken as the whole file name (for a file a program has already).
+        /// </summary>
         public static SettingsFile InAppData(string name = "settings")
         {
-            string path = System.IO.Path.Combine(AppData.Folder(create: false), name + ".ini");
+            string extension = System.IO.Path.GetExtension(name).ToLowerInvariant();
+            bool whole = extension is ".ini" or ".txt" or ".cfg" or ".conf" or ".dat" or ".settings";
+            string path = System.IO.Path.Combine(AppData.Folder(create: false), whole ? name : name + ".ini");
 
             return Shared.GetOrAdd(System.IO.Path.GetFullPath(path), full => new SettingsFile(full));
         }
@@ -306,6 +311,15 @@ namespace ErikwnkCore
             if (value is bool flag)
                 return flag ? "true" : "false";
 
+            // Numbers and the like in a row: "1280;720". (Texts may hold a semicolon themselves: SetList is for them.)
+            if (value is Array array)
+            {
+                if (array.GetType().GetElementType() == typeof(string))
+                    throw new ArgumentException("A list of texts is set with SetList.", nameof(value));
+
+                return string.Join(";", array.Cast<object>().Select(Format<object>));
+            }
+
             if (value is IFormattable formattable && !(value is Enum))
                 return formattable.ToString(null, CultureInfo.InvariantCulture);
 
@@ -314,13 +328,29 @@ namespace ErikwnkCore
 
         private static bool TryParse<T>(string text, out T value)
         {
-            Type type = Nullable.GetUnderlyingType(typeof(T)) ?? typeof(T);
-            object? result = null;
+            if (TryParse(typeof(T), text, out object? result))
+            {
+                value = (T)result!;
+
+                return true;
+            }
+
+            value = default!;
+
+            return false;
+        }
+
+        private static bool TryParse(Type wanted, string text, out object? result)
+        {
+            Type type = Nullable.GetUnderlyingType(wanted) ?? wanted;
+            result = null;
 
             try
             {
                 if (type == typeof(string))
                     result = text;
+                else if (type.IsArray && type.GetElementType() != typeof(string))
+                    result = ParseArray(type.GetElementType()!, text);
                 else if (type == typeof(bool))
                     result = text == "1" || text.Equals("true", StringComparison.OrdinalIgnoreCase) ? true
                         : text == "0" || text.Equals("false", StringComparison.OrdinalIgnoreCase) ? false : (object?)null;
@@ -340,16 +370,24 @@ namespace ErikwnkCore
                 result = null;
             }
 
-            if (result == null)
-            {
-                value = default!;
+            return result != null;
+        }
 
-                return false;
+        // All parts have to be readable; else the whole row counts as not there (the default is taken).
+        private static Array? ParseArray(Type element, string text)
+        {
+            string[] parts = text.Length == 0 ? new string[0] : text.Split(';');
+            Array array = Array.CreateInstance(element, parts.Length);
+
+            for (int i = 0; i < parts.Length; i++)
+            {
+                if (!TryParse(element, parts[i].Trim(), out object? item))
+                    return null;
+
+                array.SetValue(item, i);
             }
 
-            value = (T)result;
-
-            return true;
+            return array;
         }
     }
 }
