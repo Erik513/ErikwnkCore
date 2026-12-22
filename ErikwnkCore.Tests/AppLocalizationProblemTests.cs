@@ -20,6 +20,12 @@ public class AppLocalizationProblemTests : IDisposable
     }
 
     [Fact]
+    public void NoRegisteredTexts_AreAProblem()
+    {
+        Assert.Single(AppLocalization.FindProblems());
+    }
+
+    [Fact]
     public void CompleteTables_HaveNoProblems()
     {
         Register(

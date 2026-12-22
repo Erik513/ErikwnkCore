@@ -88,6 +88,15 @@ namespace ErikwnkCore
         public static IReadOnlyList<string> FindProblems(IEnumerable<string>? expectedKeys = null)
         {
             var problems = new List<string>();
+
+            // A check before the program has registered its texts would find everything in order.
+            if (Tables.Count == 0)
+            {
+                problems.Add("No translations are registered.");
+
+                return problems;
+            }
+
             AppLanguage[] languages = Tables.Keys.OrderBy(language => language).ToArray();
             var allKeys = new HashSet<string>(Tables.Values.SelectMany(table => table.Keys), StringComparer.Ordinal);
             HashSet<string>? expected = expectedKeys == null ? null : new HashSet<string>(expectedKeys, StringComparer.Ordinal);
