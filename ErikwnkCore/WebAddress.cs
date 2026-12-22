@@ -21,7 +21,7 @@ namespace ErikwnkCore
             address = "";
             string typed = (text ?? "").Trim();
 
-            if (typed.Length == 0 || typed.Any(char.IsWhiteSpace) || typed.StartsWith("\\\\", StringComparison.Ordinal) || DrivePath.IsMatch(typed))
+            if (typed.Length == 0 || typed.Any(c => char.IsWhiteSpace(c) || char.IsControl(c)) || typed.StartsWith("\\\\", StringComparison.Ordinal) || DrivePath.IsMatch(typed))
                 return false;
 
             string[] allowed = allowedSchemes.Length == 0 ? new[] { "http", "https" } : allowedSchemes;

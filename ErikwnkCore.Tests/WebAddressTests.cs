@@ -22,6 +22,7 @@ public class WebAddressTests
     [InlineData("   ")]
     [InlineData(null)]
     [InlineData("two words.com")]
+    [InlineData("exa\u0001mple.com")]
     [InlineData("C:\\Users\\me\\file.txt")]
     [InlineData("\\\\server\\share")]
     [InlineData("nodot")]
