@@ -25,6 +25,7 @@ namespace ErikwnkCore
         private double _volume = 1.0;
         private bool _isMuted;
 
+        /// <summary>Full volume, not muted.</summary>
         public AudioVolumeState()
         {
         }

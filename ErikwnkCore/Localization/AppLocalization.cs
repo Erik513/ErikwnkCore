@@ -5,9 +5,12 @@ using System.Text.RegularExpressions;
 
 namespace ErikwnkCore
 {
+    /// <summary>The languages the programs have texts for.</summary>
     public enum AppLanguage
     {
+        /// <summary>English.</summary>
         English,
+        /// <summary>German.</summary>
         German
     }
 
@@ -33,6 +36,7 @@ namespace ErikwnkCore
 
         private static AppLanguage _language = AppLanguage.English;
 
+        /// <summary>The language of the texts; English at the start.</summary>
         public static AppLanguage Language
         {
             get { return _language; }

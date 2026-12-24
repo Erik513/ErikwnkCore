@@ -15,6 +15,7 @@ public sealed class GitHubUpdateChecker
     private readonly string userAgentProductName;
     private readonly HttpClient httpClient;
 
+    /// <summary>Looks at the releases of one GitHub repository through <paramref name="httpClient"/>.</summary>
     public GitHubUpdateChecker(
         string repositoryOwner,
         string repositoryName,

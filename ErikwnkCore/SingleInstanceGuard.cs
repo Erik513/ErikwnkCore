@@ -47,6 +47,7 @@ namespace ErikwnkCore
             IsFirstInstance = createdNew;
         }
 
+        /// <summary>Gives up the claim of being the first instance.</summary>
         public void Dispose()
         {
             if (_isDisposed)

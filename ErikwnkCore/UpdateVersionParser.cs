@@ -1,5 +1,6 @@
 namespace ErikwnkCore.Updater;
 
+/// <summary>Reads the version out of the tag of a release.</summary>
 public static class UpdateVersionParser
 {
     /// <summary>

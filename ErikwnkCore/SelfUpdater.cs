@@ -12,6 +12,7 @@ public sealed class SelfUpdater
 {
     private readonly HttpClient httpClient;
 
+    /// <summary>Downloads through <paramref name="httpClient"/>.</summary>
     public SelfUpdater(HttpClient httpClient)
     {
         this.httpClient = httpClient ?? throw new ArgumentNullException(nameof(httpClient));

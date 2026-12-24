@@ -7,6 +7,7 @@ namespace ErikwnkCore
     /// <summary>The setting that changed (<see cref="SettingsFile.Changed"/>).</summary>
     public sealed class SettingChangedEventArgs : EventArgs
     {
+        /// <summary>The setting <paramref name="key"/> changed.</summary>
         public SettingChangedEventArgs(string key)
         {
             Key = key;
